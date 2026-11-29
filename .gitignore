@@ -5,7 +5,6 @@ tmp/
 out/
 work/
 archive/
-payload/
 
 # --- Python ---------------------------------------------------------------
 __pycache__/
@@ -16,15 +15,9 @@ __pycache__/
 bin/venv/
 bin/hf-venv/
 
-# --- large binary payloads -------------------------------------------------
-# Only the files above GitHub's 100 MB hard limit are excluded.  Every other
-# APK/jar/so/apex patch is committed, so a fresh clone is self-contained.
-
-# >100 MB, not committable (see docs/BUILD.md §inputs):
-patches/target/a04/files/system/system/priv-app/SamSungCamera/SamSungCamera.apk
-
-# firmware images: keep the small patched ones, drop the two >100 MB pins
-# (vendor.img, system_ext.img) which stay local.
+# --- firmware images ------------------------------------------------------
+# stock/donor/out images are ignored; keep the small patched boot/AVB and
+# logo/odm images that are part of the patch set.
 *.img
 !patches/target/*/boot.img
 !patches/target/*/vbmeta.img

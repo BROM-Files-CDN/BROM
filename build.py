@@ -127,32 +127,7 @@ def configure(device: str) -> None:
     log(f"target {DEVICE}: {META['brand']} ({META['model']})")
 
 
-def check_payload() -> None:
-    """Warn when the >100 MB payload files (payload.json) are absent.
-
-    These files are too large for git; the build falls back to freshly-built
-    vendor/system_ext and the donor camera when they are missing.
-    """
-    import json as _json
-    mf = ROOT / "payload.json"
-    if not mf.is_file():
-        return
-    try:
-        cfg = _json.loads(mf.read_text())
-    except _json.JSONDecodeError:
-        log("payload.json unreadable - skipping payload check")
-        return
-    missing = [f for f in cfg.get("files", []) if not (ROOT / f).is_file()]
-    if not missing:
-        return
-    log("WARNING: binary payload missing (falling back to unpinned images):")
-    for f in missing:
-        log(f"  - {f}")
-    log("run  ./run.sh --fetch-payload  to download them")
-
-
 def check_inputs() -> None:
-    check_payload()
     # Each source is a single image; the build extracts the rest itself.
     required = [DONOR / "super.img"]
     # stock: super.img for dynamic-partition targets, or vendor.img for the
@@ -659,13 +634,7 @@ def main() -> None:
     ap.add_argument("--skip-unpack", action="store_true", help="reuse unpacked trees")
     ap.add_argument("--clean", action="store_true", help="wipe target tmp")
     ap.add_argument("--force-unpack", action="store_true", help="re-unpack images")
-    ap.add_argument("--fetch-payload", action="store_true",
-                    help="download the >100 MB payload files (payload.json) and exit")
     args = ap.parse_args()
-
-    if args.fetch_payload:
-        run([sys.executable, TOOLS / "fetch_payload.py"])
-        return
 
     devices = []
     if args.all_devices or (args.device_a04 and args.device_a04e):

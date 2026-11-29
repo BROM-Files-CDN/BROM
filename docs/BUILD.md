@@ -12,29 +12,9 @@ system image plus the device's own vendor and kernel.
 
 Each source is a **single image** — the build unpacks `super.img` (or the
 a04e `vendor.img`) and extracts every partition it needs itself. `boot.img`
-comes from `patches/`, not stock.
-
-The only files kept out of git are the few above GitHub's 100 MB limit:
-`patches/target/a04/vendor.img` (pinned), the two `system_ext.img` pins, and
-the whole-file `SamSungCamera.apk`. Everything else is committed.
-
-### Fetching the payload
-
-Those four files are listed in `payload.json` and hosted on Hugging Face.
-Fetch them once (or use `--fetch-payload`, which downloads, SHA-256-verifies,
-and extracts them into `patches/`):
-
-```bash
-./run.sh --fetch-payload          # or: python3 tools/fetch_payload.py
-```
-
-The build still runs without them (it warns and falls back to freshly-built
-vendor/system_ext and the donor camera), but for a byte-identical 1.6 you want
-the payload. Re-upload after changing the files:
-
-```bash
-bin/hf-venv/bin/python tools/upload_payload.py     # needs $HF_TOKEN
-```
+comes from `patches/`, not stock. Everything in `patches/` (APK/jar/so/apex
+patches, boot + vbmeta images, the signing key) is committed to git, so a
+clone + the three firmware images is all you need to build.
 
 ### Signing key
 

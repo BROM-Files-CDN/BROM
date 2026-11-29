@@ -43,8 +43,6 @@ cd BROM
 #   stock/target/a04e/vendor.img  (A04e firmware)
 #   donor/super.img               (A05s One UI 7)
 
-./run.sh --fetch-payload   # one-time: fetch the 4 >100 MB files (payload.json)
-
 ./run.sh --device-a04  --zip    # builds BROM_v1.6_a04.zip
 ./run.sh --device-a04e --zip    # builds BROM_v1.6_a04e.zip
 ./run.sh --all-devices --zip    # both
