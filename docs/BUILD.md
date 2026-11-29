@@ -1,15 +1,17 @@
 # BROM (BudgetROM) — build guide
 
-Automated One UI 7 port for the **Galaxy A04 (SM-A045F)** built from two stock
-firmwares:
+Automated One UI **7** port for the **Galaxy A04 / A04e**, built from a donor
+system image plus the device's own vendor and kernel.
 
 | input | device | used for |
 |---|---|---|
-| `stock/super.img` + `stock/boot.img` | A04 SM-A045F (Android 14/15 firmware) | vendor, odm, build metadata, kernel |
-| `donor/super.img` | A05s SM-A057G (One UI 7 / Android 15) | system, system_ext, product |
+| `stock/target/a04/super.img` + `boot.img` | A04 SM-A045F | vendor, odm, metadata, kernel |
+| `stock/target/a04e/vendor.img` + `boot.img` | A04e SM-A042F | vendor, kernel (odm is shared from A04) |
+| `donor/super.img` | A05s SM-A057G (One UI 7) | system, system_ext, product |
+| `patches/target/<device>/boot.img` + `vbmeta*.img` | patched | boot image + AVB |
 
-Only those three files are required. Everything else (partition images, zip,
-checksums) is generated.
+Version, name and maintainer come from **`config.json`** (see
+[`docs/VERSIONING.md`](VERSIONING.md)).
 
 ---
 
@@ -20,9 +22,14 @@ Linux x86_64 with:
 - `python3` (3.9+)
 - `fakeroot`
 - `mkfs.erofs` (erofs-utils, **1.7+**)
-- `lz4`, `tar` with zstd support, `zip`
-- `imgkit` — bundled in `bin/imgkit` (no download needed); `build.py`
-  uses it automatically
+- `sed`, `patch`, `tar` (zstd), `zip`
+- `imgkit` — bundled in `bin/imgkit` (no download needed)
+- optional: `zipalign` + `apksigner` (only for `--resign` / APK member patches)
+- optional: `docker` (only when a stock `vendor.img` is F2FS — see §5)
+
+The `bin/venv` is local-only: Python venvs aren't portable. `bin/bootstrap.sh`
+recreates it; the build scripts use only the standard library, so nothing needs
+installing.
 
 ---
 
@@ -30,26 +37,34 @@ Linux x86_64 with:
 
 ```
 BROM/
-├── stock/                  # A04 inputs
-│   ├── super.img
-│   └── boot.img
-├── donor/                  # A05s input
-│   └── super.img
-├── patches/                # the port recipe
+├── config.json             # version / version_name / maintainer
+├── build.py                # orchestrator + CLI
+├── run.sh                  # launcher (uses bin/venv when present)
+├── cleanup.py              # delete tmp/ and report freed space
+├── stock/target/<device>/  # A04/A04e stock images (NOT in git)
+├── donor/super.img         # A05s One UI 7 donor (NOT in git)
+├── patches/target/<device>/# the port recipe
 │   ├── config/             # fs_config + file_contexts metadata
-│   ├── overlay.tar.zst     # files added/modified by the port
-│   ├── overlay_deletions.txt
-│   └── overlay_manifest.txt
+│   ├── files/              # files copied verbatim over the port tree
+│   ├── edits/              # .patch / .sed text edits
+│   ├── zip/                # per-archive (APK/jar) member patches
+│   ├── tree_deletions.txt  # exact paths to remove
+│   ├── deletions_glob.txt  # glob patterns to remove
+│   ├── boot.img            # target boot image
+│   ├── vbmeta.img          # patched AVB (flags 3)
+│   ├── vbmeta_system.img   # patched AVB (flags 3)
+│   ├── vendor.img          # optional pinned vendor image
+│   ├── system_ext.img      # optional pinned system_ext image
+│   └── up_param.img        # optional custom boot logo
 ├── tools/
-│   ├── build_images.py     # EROFS image builder
-│   ├── make_overlay.py     # regenerate the port patch set
-│   └── installer/          # recovery ZIP template
-├── docs/BUILD.md           # this file
-├── archive/                # known-good releases (never touched by the build)
-├── out/                    # results
-├── tmp/                    # scratch (safe to delete)
-├── build.py
-└── cleanup.py
+│   ├── build_images.py     # EROFS image builder (run under fakeroot)
+│   ├── apply_patches.py    # patch engine
+│   ├── resign.py           # full re-sign
+│   ├── installer/          # recovery ZIP template
+│   └── upload*.py / publish.py  # OTA upload + manifest
+├── docs/
+├── out/target/<device>/    # build results (NOT in git)
+└── tmp/target/<device>/    # scratch (NOT in git, safe to delete)
 ```
 
 ---
@@ -58,71 +73,112 @@ BROM/
 
 ```bash
 cd /home/qoij/BROM
-./run.sh            # images only
-./run.sh --zip      # images + flashable zip
+./run.sh --device-a04  --zip    # A04 only, with flashable zip
+./run.sh --device-a04e --zip    # A04e only
+./run.sh --all-devices --zip    # both
 ```
 
-`run.sh` uses `bin/venv` when present, otherwise system `python3`. The tools
-(`imgkit`, `lpmake`, `mkfs.erofs`, `magiskboot`, …) are bundled in `bin/`, so
-no tool paths need to be configured. Requirements that cannot be bundled:
-`fakeroot`, `tar` with zstd, `zip`.
+`run.sh` uses `bin/venv` when present, otherwise system `python3`. With no
+device flag the build defaults to **A04**.
 
-> The `bin/venv` is local-only: Python virtual environments are not portable
-> between machines/Python builds. `bin/bootstrap.sh` recreates it; the build
-> scripts use only the standard library, so no packages are installed.
+### Full pipeline
 
-`build.py` performs, in order:
+`build.py` runs, in order:
 
-1. **unpack** `stock/super.img` and `donor/super.img` with `imgkit`
-   (super → partition images → filesystem trees)
-2. **compose** the port tree: donor `system`, `system_ext`, `product` +
-   stock `vendor`, `odm` + `patches/config`
-3. **patch** — extract `patches/overlay.tar.zst` and apply
-   `patches/overlay_deletions.txt`
-4. **tweaks** — enforce credits, debloat service, build properties
-5. **build images** — `fakeroot tools/build_images.py` writes legacy-LZ4 EROFS
-   images with the correct fs_config and SELinux contexts
-6. **output** — `out/images/*.img`, `out/boot.img`, `out/md5sums.txt`
-   (and `out/BROM_v1.2.zip` with `--zip`)
+1. **check inputs** — stock/donor/patched images must be present
+2. **unpack** — `imgkit` unpacks `donor/super.img` and the stock super/vendor
+   into filesystem trees (`tmp/target/<device>/`)
+3. **compose** — donor `system`/`system_ext`/`product` + stock `vendor`/`odm`
+   + `patches/config` → `tmp/target/<device>/port`
+4. **patch** — `tools/apply_patches.py`: rsync `files/`, apply `edits/`
+   (`.sed`/`.patch`), remove `tree_deletions.txt` / `deletions_glob.txt`,
+   and rewrite archives in `zip/` (re-signing where the `sign` marker is set)
+5. *(optional)* **re-sign** — `tools/resign.py` re-signs every APK with the
+   platform key (`--resign`)
+6. **tweaks** — device identity props, debloat/cleanup boot services,
+   `persist.sys.brom.spoof`
+7. **stamp** — writes `ro.brom.version` / `version_name` / `maintainer` /
+   `device` / `date` from `config.json`
+8. **verify** — sanity checks the composed tree
+9. **build images** — `fakeroot tools/build_images.py` writes legacy-LZ4 EROFS
+   images with correct fs_config + SELinux contexts
+10. **checksums** — `md5sums.txt`
+11. *(optional)* **zip** — assembles the TWRP-flashable `BROM_v<VERSION>_<device>.zip`
 
-Useful flags:
+### Every CLI option
+
+| option | effect |
+|---|---|
+| `--device-a04` | build for Galaxy A04 (default when no device flag is given) |
+| `--device-a04e` | build for Galaxy A04e |
+| `--all-devices` | build both targets in one run |
+| `--zip` | also build the flashable zip |
+| `--rebuild` | skip unpack/compose/patch — rebuild images from the existing `port` tree |
+| `--resign` | re-sign **all** APKs with the platform key (full re-sign mode) |
+| `--skip-unpack` | reuse the already-unpacked trees in `tmp/` |
+| `--clean` | wipe `tmp/target/<device>/` before building |
+| `--force-unpack` | re-unpack stock/donor images even if the trees exist |
+
+Device flags combine: `--device-a04 --device-a04e` is the same as
+`--all-devices`. `--rebuild` requires a prior full build (it dies if
+`tmp/target/<device>/port/system` is missing).
+
+Useful combinations:
 
 ```bash
-python3 build.py --skip-unpack     # reuse tmp/ trees (fast rebuilds)
-python3 build.py --rebuild         # only re-make images from tmp/port (fastest)
-python3 build.py --force-unpack    # re-unpack the super images
-python3 build.py --clean           # wipe tmp/ first
-python3 cleanup.py                 # delete tmp/ and report freed space
+./run.sh --device-a04e --zip            # first build of the A04e
+./run.sh --all-devices --rebuild --zip  # fast re-image + re-zip
+./run.sh --device-a04 --clean --zip     # clean rebuild from scratch
+./run.sh --device-a04 --resign --zip    # full re-sign build
+./run.sh --device-a04 --skip-unpack --zip  # skip the unpack stage
 ```
 
 Typical times: unpack 2–4 min, compose 1–2 min, image build 4–8 min.
 
 ---
 
-## 4. Flashing
+## 4. Output
+
+`out/target/<device>/`:
+
+```
+images/{system,system_ext,product,vendor,odm}.img
+boot.img
+vbmeta.img  vbmeta_system.img
+md5sums.txt
+BROM_v<VERSION>_<device>.zip     # with --zip
+```
+
+---
+
+## 5. Flashing
 
 Never flash `super` as a whole. Flash the partitions individually from
-**fastbootd** (or use the generated ZIP in TWRP):
+**fastbootd**, or use the generated ZIP in TWRP:
 
 ```bash
 adb reboot fastboot
-fastboot flash system   out/images/system.img
-fastboot flash vendor   out/images/vendor.img
-fastboot flash product  out/images/product.img
-fastboot flash system_ext out/images/system_ext.img
-fastboot flash odm      out/images/odm.img
-fastboot flash boot     out/boot.img
-fastboot flash vbmeta        out/vbmeta.img
-fastboot flash vbmeta_system out/vbmeta_system.img
+fastboot flash system     out/target/a04/images/system.img
+fastboot flash vendor     out/target/a04/images/vendor.img
+fastboot flash product    out/target/a04/images/product.img
+fastboot flash system_ext out/target/a04/images/system_ext.img
+fastboot flash odm        out/target/a04/images/odm.img
+fastboot flash boot       out/target/a04/boot.img
+fastboot flash vbmeta        out/target/a04/vbmeta.img
+fastboot flash vbmeta_system out/target/a04/vbmeta_system.img
 fastboot reboot
 ```
 
 Then `Wipe → Format Data` on first install of a new Android version.
 Never run `fastboot -w`.
 
+> A04e stock `vendor.img` is F2FS and is extracted through a one-shot
+> `docker` loop-mount (`ubuntu:16.04`). That's the only step that needs Docker;
+> everything else is pure `imgkit`.
+
 ---
 
-## 5. What the port patches
+## 6. What the port patches
 
 The recipe in `patches/` covers every change needed to boot on the A04:
 
@@ -130,56 +186,67 @@ The recipe in `patches/` covers every change needed to boot on the A04:
 - A04 framework, media, VNDK and permission files merged into the donor system
 - donor Qualcomm HAL/VINTF entries removed, A04 MediaTek matrix kept
 - A04 `vendor` + `odm` contracts (MT6765 hardware)
-- kernel: port `boot.img` (4.19.191) whose ramdisk fstab mounts
+- kernel: patched `boot.img` (4.19.191) whose ramdisk fstab mounts
   system/system_ext/product/vendor/odm as `erofs,first_stage_mount`
 - AVB: patched `vbmeta` + `vbmeta_system` (flags 3: hashtree and
   verification disabled) — without these the unsigned images never mount
 - USB: vendor `init.mt6765.usb.rc` configfs fixes (MTP/ADB)
 - storage: `vold` patched to mount the SD card as vfat
-- graphics: `libgui.so` QTI extension bypass (fixes boot animation, SetupWizard,
-  camera preview)
+- graphics: `libgui.so` QTI extension bypass (boot animation, SetupWizard, camera)
 - camera: `SamsungCamera.apk` density/encoder fixes (720p video, photos)
 - media codecs: AVC encoder configuration
 - SELinux: enforcing, extra policy in `plat_sepolicy.cil`
 - Galaxy AI: apps + native libs + the midas stub
-- debloat, credit markers (`qoij was here`) and BROM properties
+- debloat, credit markers, and BROM properties (stamped from `config.json`)
 
-Regenerate the patch set after changing a ported file:
+Regenerate the `files/` patch set after changing a ported file:
 
 ```bash
-# point the script at the tree you consider correct
 python3 tools/make_overlay.py /path/to/known-good/tree
 ```
 
+See [`docs/PATCHES.md`](PATCHES.md) for the full patch-system rules
+(especially the shared-UID signing constraint).
+
 ---
 
-## 6. Updating the donor (new A05s firmware)
+## 7. Changing version / maintainer
+
+Edit **`config.json`**, then follow the release flow in
+[`docs/VERSIONING.md`](VERSIONING.md). No edit to `build.py` is required.
+
+---
+
+## 8. Updating the donor (new A05s firmware)
 
 1. Replace `donor/super.img`.
-2. `python3 build.py --clean`
+2. `./run.sh --all-devices --clean --zip`.
 3. If the new firmware changed framework/media files that the port had
-   customised, regenerate the overlay (step 5) from a tree you have verified.
+   customised, regenerate `files/` (step 6) from a verified tree.
 
 ---
 
-## 7. Troubleshooting
+## 9. Troubleshooting
 
-- `Run this builder under fakeroot` — always invoke through `build.py`, or use
-  `fakeroot python3 tools/build_images.py …`.
-- `images exceed A04 super group` — the donor grew; trim apps or re-check the
-  group limit for your device.
+- `Run this builder under fakeroot` — always invoke through `build.py` (it wraps
+  `build_images.py` in `fakeroot`).
+- `missing input files` — re-populate `stock/`, `donor/`, and the patched
+  `boot.img`/`vbmeta*.img` in `patches/target/<device>/`.
+- `images exceed A04 super group` — the donor grew past the A04 super group
+  limit; trim apps or raise `GROUP_LIMIT` in `tools/build_images.py`.
 - `imgkit not found` — fix `IMGKIT` in `build.py`.
-- Build is reproducible from scratch: `python3 build.py --clean --force-unpack`.
+- `--rebuild needs an existing port` — run a full build first.
+- Reproducible from scratch: `./run.sh --all-devices --clean --force-unpack --zip`.
 
 ---
 
-## 8. OTA updater (Settings > Software update)
+## 10. OTA updater (Settings > Software update)
 
 The BROM updater lives in `SecSettings`:
 
 - `classes6.dex` — `BromUpdatesPage` (glow screen), `BromUpdateDetailsView`
   (changelog + progress), `BromUpdaterWindow` (window flags).
-- `classes5.dex` — BROM Settings (unchanged by OTA work).
+- `classes5.dex` — BROM Settings.
 - `assets/brom/updater.webp` — transparent glow art.
 - `res/xml/sec_top_level_settings.xml` — points `top_level_software_update`
   at `com.android.settings.brom.BromUpdatesFragment`.
@@ -187,27 +254,20 @@ The BROM updater lives in `SecSettings`:
 These members are stored in
 `patches/target/<device>/zip/system/system/priv-app/SecSettings/SecSettings.apk/members/`.
 `--rebuild` does **not** re-apply patches, so after changing the Java sources
-also update `tmp/target/<device>/port/.../SecSettings.apk` (replace members,
+also update the port tree's `SecSettings.apk` (replace members,
 `zipalign -p -f 4`, `apksigner sign` with the portsettings key).
+
+The updater reads `latest.json` from the `brom-ota` repo, picks the entry for
+`ro.brom.device`, compares `ro.brom.version`, downloads with `DownloadManager`,
+verifies SHA-256, and offers "Restart and install" (reboot to recovery).
 
 ### Release flow
 
-> Full walkthrough with examples: [`docs/VERSIONING.md`](VERSIONING.md).
+> Full walkthrough: [`docs/VERSIONING.md`](VERSIONING.md).
 
-1. Bump `version` (and `version_name` / `maintainer`) in `config.json`.
-2. Write the changelog: `ota/notes/<device>/<version>.md`
-   (`## What's new` and `## Bugs that have been fixed`, `- item` bullets).
-   The first paragraph becomes the subtitle under the version title.
-3. `bash run.sh --all-devices --rebuild --zip`
-4. Upload both ZIPs to pixeldrain and put the links in `ota/links.json`.
-5. `python3 tools/publish.py --version <version>` — reads pixeldrain's API for
-   `size` and `sha256`, writes `ota/latest.json` with per-device `notes_url`.
-6. Commit `latest.json` + `notes/` to the `brom-ota` repo.
-
-The app reads `latest.json` from
-`raw.githubusercontent.com/qoij69/brom-ota/refs/heads/main/latest.json`
-with a GitHub API and jsDelivr fallback, picks the entry for
-`ro.brom.device` (`a04` / `a04e`, derived from `ro.product.model` when the prop
-is missing), compares against `ro.brom.version`, then downloads the ZIP with
-`DownloadManager`, verifies SHA-256 (or size), and offers
-"Restart and install" (reboot to recovery).
+1. Bump `version` in `config.json`.
+2. Write `ota/notes/<device>/<version>.md` (`## What's new`,
+   `## Bugs that have been fixed`).
+3. `./run.sh --all-devices --clean --zip`
+4. `bin/hf-venv/bin/python tools/upload_hf.py --version <v> --publish`
+5. Push `ota/latest.json` to the `brom-ota` repo.
