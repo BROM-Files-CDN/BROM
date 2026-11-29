@@ -38,10 +38,11 @@ Requirements: Linux x86_64 with `python3`, `fakeroot`, `mkfs.erofs` 1.7+,
 git clone git@github.com:qoij69/BROM.git
 cd BROM
 
-# place the inputs (not stored in git — see docs/BUILD.md):
-#   stock/target/a04/{super.img,boot.img}   (A04 firmware)
-#   stock/target/a04e/{boot.img,vendor.img} (A04e firmware)
-#   donor/super.img                         (A05s One UI 7)
+# place the inputs (firmware images are not stored in git — see docs/BUILD.md):
+#   stock/target/a04/super.img    (A04 firmware)
+#   stock/target/a04e/vendor.img  (A04e firmware)
+#   donor/super.img               (A05s One UI 7)
+# the patched boot/vbmeta + all APK/jar patch payload is already in git
 
 ./run.sh --device-a04  --zip    # builds BROM_v1.6_a04.zip
 ./run.sh --device-a04e --zip    # builds BROM_v1.6_a04e.zip

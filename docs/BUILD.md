@@ -5,10 +5,18 @@ system image plus the device's own vendor and kernel.
 
 | input | device | used for |
 |---|---|---|
-| `stock/target/a04/super.img` + `boot.img` | A04 SM-A045F | vendor, odm, metadata, kernel |
-| `stock/target/a04e/vendor.img` + `boot.img` | A04e SM-A042F | vendor, kernel (odm is shared from A04) |
+| `stock/target/a04/super.img` | A04 SM-A045F | vendor, odm (auto-extracted) |
+| `stock/target/a04e/vendor.img` | A04e SM-A042F | vendor (odm is shared from A04) |
 | `donor/super.img` | A05s SM-A057G (One UI 7) | system, system_ext, product |
-| `patches/target/<device>/boot.img` + `vbmeta*.img` | patched | boot image + AVB |
+| `patches/target/<device>/boot.img` + `vbmeta*.img` | patched | boot image + AVB (already in git) |
+
+Each source is a **single image** — the build unpacks `super.img` (or the
+a04e `vendor.img`) and extracts every partition it needs itself. `boot.img`
+comes from `patches/`, not stock.
+
+The only files kept out of git are the few above GitHub's 100 MB limit:
+`patches/target/a04/vendor.img` (pinned), the two `system_ext.img` pins, and
+the whole-file `SamSungCamera.apk`. Everything else is committed.
 
 Version, name and maintainer come from **`config.json`** (see
 [`docs/VERSIONING.md`](VERSIONING.md)).
@@ -230,8 +238,8 @@ Edit **`config.json`**, then follow the release flow in
 
 - `Run this builder under fakeroot` — always invoke through `build.py` (it wraps
   `build_images.py` in `fakeroot`).
-- `missing input files` — re-populate `stock/`, `donor/`, and the patched
-  `boot.img`/`vbmeta*.img` in `patches/target/<device>/`.
+- `missing input files` — re-populate `stock/` and `donor/` (the patched
+  `boot.img`/`vbmeta*.img` and all APK/jar patches are already in git).
 - `images exceed A04 super group` — the donor grew past the A04 super group
   limit; trim apps or raise `GROUP_LIMIT` in `tools/build_images.py`.
 - `imgkit not found` — fix `IMGKIT` in `build.py`.
