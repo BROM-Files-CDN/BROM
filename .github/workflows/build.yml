@@ -1,0 +1,126 @@
+name: Build BROM
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Device to build
+        required: true
+        type: choice
+        default: a04
+        options:
+          - a04
+          - a04e
+          - all
+      fetch_payload:
+        description: Fetch the >100 MB payload first (only needed if the pins are still in use)
+        type: boolean
+        default: false
+      publish:
+        description: Upload the zip to Hugging Face after building
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # A full build needs ~45 GB of peak disk (two ~7-8 GB supers, their
+    # unpacked trees, the composed port, and the images + zip). The free
+    # GitHub runner (14 GB) is too small even with free-disk-space, so use a
+    # self-hosted runner or a larger runner:
+    #   runs-on: [self-hosted, linux, x64]
+    #   runs-on: ubuntu-22.04-16core   # GitHub larger runner (paid)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: false
+          swap-storage: true
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot zstd zip unzip curl lz4 \
+              openjdk-17-jdk-headless
+          # erofs-utils from apt may be 1.8+ and refuse the legacy layout the
+          # 4.19 kernel needs, so the build uses the bundled bin/mkfs.erofs.
+          # No erofs-utils install here on purpose.
+
+      - name: Install apksigner + zipalign (Android build-tools)
+        run: |
+          set -e
+          BT=34.0.0
+          mkdir -p "$HOME/android-sdk/cmdline-tools"
+          curl -sSLo /tmp/clt.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/clt.zip -d "$HOME/android-sdk/cmdline-tools"
+          mv "$HOME/android-sdk/cmdline-tools/cmdline-tools" "$HOME/android-sdk/cmdline-tools/latest"
+          yes | "$HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager" \
+            --sdk_root="$HOME/android-sdk" "build-tools;$BT" >/dev/null
+          echo "$HOME/android-sdk/build-tools/$BT" >> "$GITHUB_PATH"
+
+      - name: Download firmware (supers)
+        env:
+          DONOR_SUPER_URL: ${{ secrets.DONOR_SUPER_URL }}
+          STOCK_A04_SUPER_URL: ${{ secrets.STOCK_A04_SUPER_URL }}
+          STOCK_A04E_VENDOR_URL: ${{ secrets.STOCK_A04E_VENDOR_URL }}
+        run: |
+          set -e
+          mkdir -p donor stock/target/a04 stock/target/a04e
+          if [ -n "$DONOR_SUPER_URL" ]; then
+            curl -L --fail -o donor/super.img "$DONOR_SUPER_URL"
+          fi
+          if [ -n "$STOCK_A04_SUPER_URL" ]; then
+            curl -L --fail -o stock/target/a04/super.img "$STOCK_A04_SUPER_URL"
+          fi
+          if [ -n "$STOCK_A04E_VENDOR_URL" ]; then
+            curl -L --fail -o stock/target/a04e/vendor.img "$STOCK_A04E_VENDOR_URL"
+          fi
+          ls -lh donor stock/target/a04 stock/target/a04e
+
+      - name: Fetch payload (optional)
+        if: inputs.fetch_payload
+        run: ./run.sh --fetch-payload
+
+      - name: Build
+        run: |
+          case "${{ inputs.device }}" in
+            all)  ./run.sh --all-devices --zip ;;
+            a04e) ./run.sh --device-a04e --zip ;;
+            *)    ./run.sh --device-a04  --zip ;;
+          esac
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          find out -name 'BROM_v*.zip' -exec cp {} dist/ \;
+          ls -lh dist
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BROM-${{ inputs.device }}
+          path: dist/*.zip
+          retention-days: 7
+
+      - name: Publish to Hugging Face
+        if: inputs.publish
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          pip install --user huggingface_hub
+          HF_TOKEN="$HF_TOKEN" python3 tools/upload_hf.py \
+            --version "$(python3 -c 'import json;print(json.load(open("config.json"))["version"])')" \
+            --publish
