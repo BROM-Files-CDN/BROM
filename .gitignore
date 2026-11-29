@@ -19,6 +19,10 @@ bin/hf-venv/
 # firmware images, APKs, jars, apex and native libs that make up the port
 # payload.  They exceed GitHub's file limits and are re-hosted separately.
 *.img
+# the patched boot + AVB images are small and required to build — keep them:
+!patches/target/*/boot.img
+!patches/target/*/vbmeta.img
+!patches/target/*/vbmeta_system.img
 *.apex
 *.apk
 *.jar
