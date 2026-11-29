@@ -18,6 +18,36 @@ The only files kept out of git are the few above GitHub's 100 MB limit:
 `patches/target/a04/vendor.img` (pinned), the two `system_ext.img` pins, and
 the whole-file `SamSungCamera.apk`. Everything else is committed.
 
+### Fetching the payload
+
+Those four files are listed in `payload.json` and hosted on Hugging Face.
+Fetch them once (or use `--fetch-payload`, which downloads, SHA-256-verifies,
+and extracts them into `patches/`):
+
+```bash
+./run.sh --fetch-payload          # or: python3 tools/fetch_payload.py
+```
+
+The build still runs without them (it warns and falls back to freshly-built
+vendor/system_ext and the donor camera), but for a byte-identical 1.6 you want
+the payload. Re-upload after changing the files:
+
+```bash
+bin/hf-venv/bin/python tools/upload_payload.py     # needs $HF_TOKEN
+```
+
+### Signing key
+
+Member-patched APKs (SecSettings, SamSungCamera, TouchWizHome) are re-signed
+with the project dev key at `keys/portsettings.keystore` (alias `ps`, password
+`android`). To use your own key, export the overrides — no source edit needed:
+
+```bash
+export BROM_KEYSTORE=/path/to/my.keystore
+export BROM_KEYSTORE_ALIAS=myalias
+export BROM_KEYSTORE_PASS=mypass
+```
+
 Version, name and maintainer come from **`config.json`** (see
 [`docs/VERSIONING.md`](VERSIONING.md)).
 
@@ -30,9 +60,10 @@ Linux x86_64 with:
 - `python3` (3.9+)
 - `fakeroot`
 - `mkfs.erofs` (erofs-utils, **1.7+**)
-- `sed`, `patch`, `tar` (zstd), `zip`
+- `sed`, `patch`, `tar` (zstd), `zip`, `curl`
+- `zipalign` + `apksigner` (re-signing the member-patched APKs)
+- `keytool` (only for the `--resign` full re-sign mode)
 - `imgkit` — bundled in `bin/imgkit` (no download needed)
-- optional: `zipalign` + `apksigner` (only for `--resign` / APK member patches)
 - optional: `docker` (only when a stock `vendor.img` is F2FS — see §5)
 
 The `bin/venv` is local-only: Python venvs aren't portable. `bin/bootstrap.sh`

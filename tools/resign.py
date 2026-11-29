@@ -9,8 +9,9 @@ Usage: python3 tools/resign.py <port-tree> [--dry-run]
 from pathlib import Path
 import os, subprocess, sys
 
-KS = "/home/qoij/MIO-Kitchen/portsettings/portsettings.keystore"
-ALIAS, PASS = "ps", "android"
+KS = os.environ.get("BROM_KEYSTORE", str(Path(__file__).resolve().parents[1] / "keys" / "portsettings.keystore"))
+ALIAS = os.environ.get("BROM_KEYSTORE_ALIAS", "ps")
+PASS = os.environ.get("BROM_KEYSTORE_PASS", "android")
 # Samsung platform certificate (CN=Samsung Cert). Only apps signed with this
 # may be re-signed; Google/vendor-signed apps must keep their original cert or
 # Google Play services rejects them (GoogleCertificatesRslt / GSF auth).

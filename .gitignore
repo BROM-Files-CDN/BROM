@@ -5,6 +5,7 @@ tmp/
 out/
 work/
 archive/
+payload/
 
 # --- Python ---------------------------------------------------------------
 __pycache__/
@@ -39,8 +40,10 @@ patches/target/a04/files/system/system/priv-app/SamSungCamera/SamSungCamera.apk
 *.md5
 
 # --- secrets ---------------------------------------------------------------
-# signing keys and tokens are never committed
+# signing keys and tokens are never committed ...
 *.keystore
 *.jks
 *.pk8
 *.pem
+# ... except the project's own dev signing key (see docs/PATCHES.md):
+!keys/portsettings.keystore

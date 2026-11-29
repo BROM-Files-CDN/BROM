@@ -25,7 +25,10 @@ import subprocess
 import sys
 import zipfile
 
-DEFAULT_KS = Path("/home/qoij/MIO-Kitchen/portsettings/portsettings.keystore")
+DEFAULT_KS = Path(__file__).resolve().parents[1] / "keys" / "portsettings.keystore"
+DEFAULT_KS = Path(os.environ.get("BROM_KEYSTORE", DEFAULT_KS))
+KEY_ALIAS = os.environ.get("BROM_KEYSTORE_ALIAS", "ps")
+KEY_PASS = os.environ.get("BROM_KEYSTORE_PASS", "android")
 
 
 def log(m): print(f"[patch] {m}", flush=True)
@@ -157,7 +160,7 @@ def apply(port: Path, patches: Path, resign_all: bool) -> None:
         log(f"glob deletions: {g}")
 
     zdir = patches / "zip"
-    key = {"ks": str(DEFAULT_KS), "alias": "ps", "pass": "android", "resign_all": resign_all}
+    key = {"ks": str(DEFAULT_KS), "alias": KEY_ALIAS, "pass": KEY_PASS, "resign_all": resign_all}
     if zdir.is_dir():
         allz=[x for x in sorted(zdir.rglob("*")) if x.is_dir()]
         nzip=len(allz)
