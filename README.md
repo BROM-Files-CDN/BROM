@@ -7,7 +7,7 @@ own vendor/kernel.
 | | |
 |---|---|
 | **Current version** | `1.6` |
-| **Maintainer** | **qoij** ([@qoij69](https://github.com/qoij69) · qoijyt@gmail.com) |
+| **Maintainer** | **qoij** ([@qoij69](https://github.com/qoij69) |
 | **Base** | A05s (SM-A057G) One UI 7 / Android 15 |
 | **License** | See individual sources; this build system is provided as-is |
 
