@@ -54,9 +54,20 @@ DEVICES = {
 IMGKIT = ROOT / "bin" / "imgkit"
 if not IMGKIT.is_file():
     IMGKIT = Path("/home/qoij/MIO-Kitchen/bin/Linux/x86_64/imgkit")
-VERSION = "1.6"
-VERSION_NAME = f"BROM {VERSION}"
-MAINTAINER = "qoij"
+
+# Build identity lives in config.json so it can be changed without touching
+# build.py.  Fall back to these defaults when the file or a key is missing.
+import json as _json
+_CONFIG_PATH = ROOT / "config.json"
+_DEFAULTS = {"version": "1.6", "version_name": "BROM 1.6", "maintainer": "qoij"}
+if _CONFIG_PATH.is_file():
+    try:
+        _DEFAULTS.update(_json.loads(_CONFIG_PATH.read_text()))
+    except _json.JSONDecodeError as exc:
+        raise SystemExit(f"config.json is not valid JSON: {exc}")
+VERSION = str(_DEFAULTS["version"])
+VERSION_NAME = _DEFAULTS["version_name"] or f"BROM {VERSION}"
+MAINTAINER = _DEFAULTS["maintainer"]
 PARTS = ("system", "system_ext", "product", "vendor", "odm")
 DONOR_PARTS = ("system", "system_ext", "product")
 

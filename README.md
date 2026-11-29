@@ -66,18 +66,21 @@ reboot. Never flash `super` as a whole and never run `fastboot -w`.
 
 ## Versioning & maintainer
 
-The single source of truth is `build.py`:
+The single source of truth is **`config.json`** (edit it — no need to touch
+`build.py`):
 
-```python
-VERSION       = "1.6"
-VERSION_NAME  = "BROM 1.6"
-MAINTAINER    = "qoij"
+```json
+{
+  "version": "1.6",
+  "version_name": "BROM 1.6",
+  "maintainer": "qoij"
+}
 ```
 
 At build time these are stamped into the ROM as `ro.brom.version`,
 `ro.brom.version_name`, `ro.brom.maintainer`, `ro.brom.device` and
-`ro.brom.date`. Bump `VERSION` (and write the matching `ota/notes/<device>/<ver>.md`
-changelog) to cut a release.
+`ro.brom.date`. Bump `version` (and write the matching
+`ota/notes/<device>/<ver>.md` changelog) to cut a release.
 
 ## Disclaimer
 
