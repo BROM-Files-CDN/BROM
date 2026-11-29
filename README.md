@@ -35,8 +35,8 @@ Requirements: Linux x86_64 with `python3`, `fakeroot`, `mkfs.erofs` 1.7+,
 `tar` (zstd), and `zip`. Everything else is bundled in `bin/`.
 
 ```bash
-git clone git@github.com:qoij69/brom.git
-cd brom
+git clone git@github.com:qoij69/BROM.git
+cd BROM
 
 # place the inputs (not stored in git — see docs/BUILD.md):
 #   stock/target/a04/{super.img,boot.img}   (A04 firmware)
