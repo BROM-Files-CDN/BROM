@@ -15,18 +15,23 @@ __pycache__/
 bin/venv/
 bin/hf-venv/
 
-# --- large binary payloads (kept locally; see docs/BUILD.md) --------------
-# firmware images, APKs, jars, apex and native libs that make up the port
-# payload.  They exceed GitHub's file limits and are re-hosted separately.
+# --- large binary payloads -------------------------------------------------
+# Only the files above GitHub's 100 MB hard limit are excluded.  Every other
+# APK/jar/so/apex patch is committed, so a fresh clone is self-contained.
+
+# >100 MB, not committable (see docs/BUILD.md §inputs):
+patches/target/a04/files/system/system/priv-app/SamSungCamera/SamSungCamera.apk
+
+# firmware images: keep the small patched ones, drop the two >100 MB pins
+# (vendor.img, system_ext.img) which stay local.
 *.img
-# the patched boot + AVB images are small and required to build — keep them:
 !patches/target/*/boot.img
 !patches/target/*/vbmeta.img
 !patches/target/*/vbmeta_system.img
-*.apex
-*.apk
-*.jar
-*.so
+!patches/target/*/up_param.img
+!patches/target/*/odm.img
+
+# bulk/archive formats that are not the patch sources:
 *.zst
 *.tar
 *.tar.*

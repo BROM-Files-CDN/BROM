@@ -130,7 +130,11 @@ def configure(device: str) -> None:
 
 
 def check_inputs() -> None:
-    required = [STOCK / "boot.img", DONOR / "super.img"]
+    # Each source is a single image; the build extracts the rest itself.
+    required = [DONOR / "super.img"]
+    # stock: super.img for dynamic-partition targets, or vendor.img for the
+    # a04e (its stock ships a standalone F2FS vendor).  boot + AVB come from
+    # the patched images in patches/ (committed to the repo), not from stock.
     required += [STOCK / "super.img"] if META["super"] else [STOCK / "vendor.img"]
     required += [PATCH / "vbmeta.img", PATCH / "vbmeta_system.img", PATCH / "boot.img"]
     missing = [str(p) for p in required if not p.is_file()]
