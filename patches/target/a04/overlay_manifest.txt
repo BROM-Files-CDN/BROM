@@ -1,0 +1,4 @@
+reference : /home/qoij/MIO-Kitchen/super_result
+overlay files: 9190
+deleted     : 9091
+overlay     : /home/qoij/BROM/patches/overlay.tar.zst (3238.6 MB)

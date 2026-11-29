@@ -1,0 +1,37 @@
+# --- inputs, outputs and scratch (large; kept out of git) ---------------
+stock/
+donor/
+tmp/
+out/
+work/
+archive/
+
+# --- Python ---------------------------------------------------------------
+__pycache__/
+*.pyc
+*.pyo
+
+# --- bundled virtualenvs (regenerate with bin/bootstrap.sh) --------------
+bin/venv/
+bin/hf-venv/
+
+# --- large binary payloads (kept locally; see docs/BUILD.md) --------------
+# firmware images, APKs, jars, apex and native libs that make up the port
+# payload.  They exceed GitHub's file limits and are re-hosted separately.
+*.img
+*.apex
+*.apk
+*.jar
+*.so
+*.zst
+*.tar
+*.tar.*
+*.zip
+*.md5
+
+# --- secrets ---------------------------------------------------------------
+# signing keys and tokens are never committed
+*.keystore
+*.jks
+*.pk8
+*.pem

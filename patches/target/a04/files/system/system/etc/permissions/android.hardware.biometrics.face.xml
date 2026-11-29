@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The A05s SystemUI provides FaceManager only when this feature exists, but
+     KeyguardUpdateMonitor.isFaceClass3() calls it unconditionally. Without the
+     feature the manager is null and SystemUI crash-loops on every keyguard show.
+     FaceManager.semGetSecurityLevel() tolerates a missing IFaceService. -->
+<permissions>
+    <feature name="android.hardware.biometrics.face" />
+</permissions>

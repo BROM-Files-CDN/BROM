@@ -1,0 +1,4 @@
+# glob patterns removed from the port tree on every build (qoij)
+system_ext/app/QCC
+system_ext/app/QdcmFF
+system_ext/priv-app/GoogleFeedback

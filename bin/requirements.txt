@@ -1,0 +1,2 @@
+# BROM builder uses only the Python standard library.
+# No third-party packages are required; this file exists for future extras.

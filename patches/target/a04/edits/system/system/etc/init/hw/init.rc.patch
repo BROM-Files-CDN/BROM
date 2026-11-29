@@ -1,0 +1,169 @@
+--- /home/qoij/BROM/tmp/donor/system/system/system/etc/init/hw/init.rc	2026-11-22 13:13:33.265814857 +0100
++++ /home/qoij/BROM/patches/tree/system/system/etc/init/hw/init.rc	2026-11-22 12:59:04.645109894 +0100
+@@ -13,6 +13,7 @@
+ 
+ # Cgroups are mounted right before early-init using list from /etc/cgroups.json
+ on early-init
++    # SELinux enforcing test (permissive backup: out/system_permissive_backup.img)
+     # Disable sysrq from keyboard
+     write /proc/sys/kernel/sysrq 0
+ 
+@@ -735,6 +736,15 @@
+     mkdir /metadata/aconfig/boot 0775 root system
+ 
+     mkdir /metadata/aconfig_test_missions 0775 root system
++
++    # bring-up logging: (re)create + relabel after the recursive restorecon above,
++    # otherwise /metadata/bootlog keeps the metadata_file label and shell cannot write it
++    mkdir /metadata/bootlog 0777 shell shell
++    restorecon /metadata/bootlog
++    # bring-up: the kernel reports 6.12 but its 4.19 BTF parser rejects the A15 BPF objects,
++    # so netbpfload fails and netd hard-aborts on "!mainlineNetBpfLoadDone". Satisfy the gate;
++    # networking BPF features stay degraded but the system can boot.
++    setprop bpf.progs_loaded 1
+     exec_start aconfigd-platform-init
+ 
+ on late-fs
+@@ -765,6 +775,17 @@
+ 
+ on post-fs-data
+ 
++    # Pin netd/clatd BPF maps before netd (class main) starts: the A15 bpfloader
++    # cannot run on 4.19 and netd aborts in resolv_init without uid_owner_map.
++    exec_start bpfmaps_pin
++    # bring adbd up as early as possible for bring-up debugging
++    start adbd
++    # capture logs on /metadata: mounted in first stage, survives reboots/data wipes
++    mkdir /metadata/bootlog 0777 shell shell
++    start bootinfo
++    # keep the /data copy too, in case metadata mount is the problem
++    mkdir /data/local/tmp 0771 shell shell
++
+     mark_post_data
+ 
+     # Start checkpoint before we touch data
+@@ -1244,6 +1265,9 @@
+     write /sys/power/sync_on_suspend 0
+ 
+ on boot
++    # Substituted libservice-connectivity (ClatCoordinator registration neutralised).
++    # Must run after apexd and before system_server loads the library.
++    exec_start netdfix_lib
+     # basic network init
+     ifup lo
+     hostname localhost
+@@ -1919,8 +1943,11 @@
+     # Give reads to anyone for the accessibility trace folder on debug builds.
+     chmod 0775 /data/misc/a11ytrace
+ 
+-on init && property:ro.debuggable=1
+-    start console
++# Serial console (UART shell) intentionally disabled: AOSP/AMS shows a
++# persistent "Serial console enabled / Performance is impacted" notification
++# whenever init.svc.console is running, and the UART console costs CPU time.
++# on init && property:ro.debuggable=1
++#     start console
+ 
+ on userspace-reboot-requested
+   # TODO(b/135984674): reset all necessary properties here.
+@@ -1997,3 +2024,100 @@
+     capabilities NET_ADMIN NET_BIND_SERVICE NET_RAW
+     disabled
+     oneshot
++
++service logcap /system/bin/sh -c "/system/bin/logcat -f /metadata/bootlog/boot.log -b all -v threadtime"
++    user shell
++    group shell logd
++    seclabel u:r:shell:s0
++    disabled
++
++# snapshot of early boot state, survives reboots (metadata is a first-stage mount)
++service bootinfo /system/bin/sh -c "cat /proc/cmdline > /metadata/bootlog/bootinfo.txt 2>&1; echo '--- mounts ---' >> /metadata/bootlog/bootinfo.txt; cat /proc/mounts >> /metadata/bootlog/bootinfo.txt 2>&1; echo '--- props ---' >> /metadata/bootlog/bootinfo.txt; /system/bin/getprop >> /metadata/bootlog/bootinfo.txt 2>&1"
++    user shell
++    group shell logd
++    seclabel u:r:shell:s0
++    disabled
++    oneshot
++
++# bring-up: bind an adb-only USB gadget as soon as adbd is ready.
++# The vendor usb rc only binds the gadget behind sys.boot_completed=1, which this
++# port never reaches, so adbd would sit forever on "waiting for FUNCTIONFS_BIND".
++on property:sys.usb.ffs.ready=1
++    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
++    write /config/usb_gadget/g1/idProduct 0x685D
++    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
++    write /config/usb_gadget/g1/UDC musb-hdrc
++    setprop sys.usb.state adb
++
++# --- USB function switching ---
++# Handled entirely by the vendor init: /vendor/etc/init/hw/init.mt6765.usb.rc
++# already defines configfs actions for none/adb/mtp/mtp,adb/ptp/ptp,adb/etc.
++# Duplicating them here made init unbind and rebind the UDC twice on every
++# USB mode change, which left the gadget "not attached" (host saw no device).
++
++# --- bring-up helpers ---
++# init refuses to execute files labelled system_file ("no domain transition from
++# u:r:init:s0", enforced even in permissive mode), so run them through /system/bin/sh
++# (shell_exec does have a transition) with the shell seclabel, exactly like bpfgate.
++service bpfmaps_pin /system/bin/sh -c "/system/bin/bpfmaps"
++    user root
++    group root system
++    # shell's seccomp policy blocks bpf(); borrow the bpfloader domain (built for it)
++    seclabel u:r:bpfloader:s0
++    capabilities SYS_ADMIN SYS_RESOURCE NET_ADMIN IPC_LOCK
++    rlimit memlock 1073741824 1073741824
++    oneshot
++    disabled
++
++service netdfix_lib /system/bin/sh -c "/system/bin/busybox mount -o bind /system/etc/netd_fix/libservice-connectivity.so /apex/com.android.tethering/lib64/libservice-connectivity.so"
++    user root
++    group root
++    seclabel u:r:shell:s0
++    oneshot
++    disabled
++
++# debug: dump kernel log (SELinux denials) once booted, readable by shell
++on property:sys.boot_completed=1
++    exec - root root -- /system/bin/sh /system/bin/kmsgdump.sh /data/local/tmp/kmsg.txt
++
++# debug: on-demand kernel log dump (adb shell setprop debug.dumpkmsg 1)
++on property:debug.dumpkmsg=1
++    exec - root root -- /system/bin/sh /system/bin/kmsgdump.sh /data/local/tmp/kmsg_on_demand.txt
++
++service firstboot_provision /system/bin/sh /system/bin/firstboot_provision.sh
++    class late_start
++    user shell
++    group shell
++    seclabel u:r:shell:s0
++    oneshot
++    disabled
++
++# firstboot auto-provision disabled for SetupWizard debugging
++# on property:sys.boot_completed=1
++#     start firstboot_provision
++
++# BROM AROMA installer: apply the optional debloat selection once
++service brom_debloat /system/bin/sh /system/bin/brom_debloat.sh
++    class late_start
++    user shell
++    group shell
++    seclabel u:r:shell:s0
++    oneshot
++    disabled
++
++on property:sys.boot_completed=1
++    start brom_debloat
++
++service dbgcopy /system/bin/sh /system/bin/dbgcopy.sh
++    class late_start
++    user root
++    group root system
++    seclabel u:r:dumpstate:s0
++    oneshot
++    disabled
++
++on property:debug.dbgcopy=1
++    start dbgcopy
++
++on property:sys.boot_completed=1
++    start dbgcopy

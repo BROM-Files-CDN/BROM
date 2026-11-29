@@ -1,0 +1,143 @@
+#!/sbin/sh
+# One UI 7 (A15) port for Galaxy A04 - recovery flasher
+
+OUTFD="$2"
+ZIP="$3"
+
+ui_print() {
+  if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+    echo -e "ui_print $1\nui_print" >> "/proc/self/fd/$OUTFD"
+  else
+    echo "$1"
+  fi
+}
+
+line() { ui_print "  --------------------------------------------------"; }
+ok()   { ui_print "   [ OK ] $1"; }
+step() { ui_print ""; ui_print "   >> $1"; }
+die()  { ui_print ""; ui_print "   [FAIL] $1"; ui_print ""; ui_print "   Aborting - nothing else was written."; exit 1; }
+
+command -v clear >/dev/null 2>&1 && clear
+ui_print ""
+ui_print "  =================================================="
+ui_print ""
+ui_print "        O n e   U I   7   -   A n d r o i d   1 5"
+ui_print "        ------------------------------------------"
+ui_print "            @BRAND@  (@MODEL@)"
+ui_print ""
+ui_print "                    version @VERSION@"
+ui_print "                  release @DATE@"
+ui_print ""
+ui_print ""
+ui_print "  =================================================="
+ui_print ""
+
+[ -n "$ZIP" ] || die "No zip path received from recovery."
+[ -f "$ZIP" ] || die "Zip not found: $ZIP"
+
+EXPECTED_DEVICE="@DEVICE@"
+EXPECTED_MODEL="@MODEL@"
+BRAND="@BRAND@"
+
+# --- sanity checks -------------------------------------------------------
+step "Checking device"
+DEV="$(getprop ro.product.device)"
+[ -n "$DEV" ] || DEV="$(getprop ro.build.product)"
+MODEL="$(getprop ro.boot.em.model)"
+if [ "$DEV" != "$EXPECTED_DEVICE" ] && [ "$MODEL" != "$EXPECTED_MODEL" ]; then
+  die "Wrong device: this ZIP is for $BRAND ($EXPECTED_MODEL / $EXPECTED_DEVICE),
+     but this phone reports $MODEL / $DEV."
+fi
+[ -b /dev/block/by-name/boot ]                          || die "boot partition not found."
+[ -b /dev/block/mapper/system ]                         || die "system mapper not found."
+ok "$BRAND / dynamic partitions detected"
+
+# --- helper: stream one image from the zip into a block device -----------
+flash_img() {
+  img="$1"; dev="$2"; label="$3"
+  [ -b "$dev" ] || die "$label: target $dev missing"
+
+  size=$(unzip -l "$ZIP" "$img" 2>/dev/null | awk -v f="$img" '$4==f {print $1; exit}')
+  [ -n "$size" ] || die "$label: $img not found inside the zip"
+  avail=$(blockdev --getsize64 "$dev" 2>/dev/null)
+  if [ -n "$avail" ] && [ "$size" -gt "$avail" ]; then
+    die "$label: image ($size bytes) does not fit the partition ($avail bytes).
+     Flash this build with fastbootd instead (fastboot resize)."
+  fi
+
+  step "Flashing $label  ($((size/1048576)) MB)"
+  unzip -p "$ZIP" "$img" | dd of="$dev" bs=4M conv=fsync 2>/dev/null \
+      || die "$label: write failed"
+  sync
+  ok "$label written"
+}
+
+# --- flash logical partitions (system lives in super; never flash super) --
+flash_img odm.img        /dev/block/mapper/odm         "ODM"
+flash_img vendor.img     /dev/block/mapper/vendor      "Vendor"
+flash_img product.img    /dev/block/mapper/product     "Product"
+flash_img system_ext.img /dev/block/mapper/system_ext  "System Ext"
+flash_img system.img     /dev/block/mapper/system      "System"
+
+# --- boot + AVB (physical partitions) -------------------------------------
+flash_img boot.img       /dev/block/by-name/boot       "Boot"
+# patched vbmeta: flags=3 (verity/verification disabled) - required for the
+# unsigned EROFS images, otherwise first-stage init aborts with
+# "verity: Hash device is too small" and /system never mounts.
+flash_img vbmeta.img        /dev/block/by-name/vbmeta        "VBMeta"
+flash_img vbmeta_system.img /dev/block/by-name/vbmeta_system "VBMeta System"
+
+
+# --- optional custom boot logo (up_param) ---------------------------------
+if [ -e "$ZIP" ] && unzip -l "$ZIP" up_param.img >/dev/null 2>&1; then
+  ui_print ""
+  ui_print "  =================================================="
+  ui_print "        C U S T O M   B O O T   L O G O"
+  ui_print "  =================================================="
+  ui_print "   VOL UP   = flash the custom boot logo"
+  ui_print "   VOL DOWN = keep the current logo (do nothing)"
+  ui_print "   waiting 10 seconds..."
+  KEY=""
+  i=0
+  while [ "$i" -lt 10 ]; do
+    EV=$(timeout 1 getevent -qlc 1 2>/dev/null)
+    case "$EV" in
+      *KEY_VOLUMEUP*)   KEY=up; break ;;
+      *KEY_VOLUMEDOWN*) KEY=down; break ;;
+    esac
+    i=$((i+1))
+  done
+  if [ "$KEY" = "up" ]; then
+    flash_img up_param.img /dev/block/by-name/up_param "Boot logo"
+  else
+    ui_print "   keeping the current boot logo"
+  fi
+fi
+
+# Delete only this build's OTA package, and only when it sits in Download/.
+# Anything else the user keeps on storage is left untouched.
+OEM_ZIP=""
+case "$ZIP" in
+  /sdcard/Download/BROM_v*_@DEVICE@.zip|/storage/emulated/0/Download/BROM_v*_@DEVICE@.zip)
+    OEM_ZIP="$ZIP" ;;
+esac
+if [ -n "$OEM_ZIP" ]; then
+  echo "$OEM_ZIP" >> /sdcard/.brom_ota_pending 2>/dev/null
+  rm -f "$OEM_ZIP" 2>/dev/null
+  [ -f "$OEM_ZIP" ] || ui_print "   update package removed from Download/"
+fi
+
+ui_print ""
+ui_print "  =================================================="
+ui_print "                 F L A S H   D O N E"
+ui_print "  =================================================="
+ui_print ""
+ui_print "   Last step - wipe data (different Android version):"
+ui_print "      Wipe  ->  Format Data  ->  type  \"yes\""
+ui_print "      then  Reboot  ->  System"
+ui_print ""
+ui_print "   First boot stays on the SAMSUNG logo for a while."
+ui_print ""
+ui_print "                  BROM Project"
+ui_print ""
+exit 0

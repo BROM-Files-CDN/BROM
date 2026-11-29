@@ -1,0 +1,7 @@
+{
+    "system_ext": "erofs",
+    "odm": "erofs",
+    "system": "erofs",
+    "product": "erofs",
+    "vendor": "erofs"
+}

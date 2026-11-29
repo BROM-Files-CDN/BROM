@@ -1,0 +1,10 @@
+# BROM (qoij was here) - A04 stock dynamic partition layout (One UI 6 base)
+# Group "main" max size: 7,025,459,200 bytes (from stock super metadata)
+# Only needed by tools that rebuild super metadata (update_engine/lpflash);
+# the BROM zip flashes logical images directly and fits these sizes.
+add_group main 7025459200
+add system 4206227456 main
+add system_ext 292079232 main
+add product 1645043200 main
+add vendor 705371648 main
+add odm 21388800 main

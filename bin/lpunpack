@@ -1,0 +1,9 @@
+#!/bin/sh
+# lpunpack-compatible wrapper for this project.
+# Real lpunpack is not shipped; imgkit unpacks super.img into partition images.
+# Usage: lpunpack [super.img] [outdir]   (same argument order as lpunpack)
+set -e
+HERE=$(dirname "$0")
+IMG=${1:?usage: lpunpack <super.img> [outdir]}
+OUT=${2:-.}
+exec "$HERE/imgkit" unpack -i "$IMG" -o "$OUT" -c

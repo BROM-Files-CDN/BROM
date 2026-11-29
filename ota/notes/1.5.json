@@ -1,0 +1,18 @@
+{
+  "title": "BROM 1.5",
+  "subtitle": "Your phone will restart to finish the update.",
+  "version": "BROM 1.5",
+  "build": "2026-11-24",
+  "fixed": [
+    "Fixed 1080p video playback (media codec configuration)",
+    "Fixed video recording in the stock Samsung camera",
+    "Fixed blank app previews in Recents",
+    "Fixed A04e first boot (SELinux vendor policy)",
+    "Fixed SystemUI crash and missing navigation bar on A04e"
+  ],
+  "notes": [
+    "Updater now lives in Settings > Software update",
+    "Optimised snapshot memory handling",
+    "Refreshed BROM updater design with dark and light themes"
+  ]
+}

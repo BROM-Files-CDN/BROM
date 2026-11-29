@@ -1,0 +1,6 @@
+# BROM: SELinux mode chosen in BROM Settings (persist.sys.brom.selinux)
+on property:persist.sys.brom.selinux=0
+    exec - root -- /system/bin/setenforce 0
+
+on property:persist.sys.brom.selinux=1
+    exec - root -- /system/bin/setenforce 1
