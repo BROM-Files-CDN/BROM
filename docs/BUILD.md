@@ -192,7 +192,9 @@ also update `tmp/target/<device>/port/.../SecSettings.apk` (replace members,
 
 ### Release flow
 
-1. Set `VERSION` in `build.py`.
+> Full walkthrough with examples: [`docs/VERSIONING.md`](VERSIONING.md).
+
+1. Bump `version` (and `version_name` / `maintainer`) in `config.json`.
 2. Write the changelog: `ota/notes/<device>/<version>.md`
    (`## What's new` and `## Bugs that have been fixed`, `- item` bullets).
    The first paragraph becomes the subtitle under the version title.

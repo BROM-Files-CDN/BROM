@@ -59,6 +59,7 @@ reboot. Never flash `super` as a whole and never run `fastboot -w`.
 ## Documentation
 
 - [`docs/BUILD.md`](docs/BUILD.md) — build guide, folder layout, troubleshooting
+- [`docs/VERSIONING.md`](docs/VERSIONING.md) — how to change the version
 - [`docs/PATCHES.md`](docs/PATCHES.md) — the patch system
 - [`docs/BUGS-1.7.md`](docs/BUGS-1.7.md) — bug triage for the next release
 - [`docs/HF.md`](docs/HF.md) / [`docs/R2.md`](docs/R2.md) — update hosting
