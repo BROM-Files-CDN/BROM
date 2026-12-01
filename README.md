@@ -13,10 +13,10 @@ own vendor/kernel.
 
 ## Supported devices
 
-| codename | device | model | One UI | status |
+| Codename | Device | Model | One UI | Status |
 |---|---|---|---|---|
-| `a04` | Galaxy A04 | SM-A045F | 7 (Android 15) | stable |
-| `a04e` | Galaxy A04e | SM-A042F | 7 (Android 15) | stable |
+| `a04` | Galaxy A04 | SM-A045F | 7 (Android 15) | Stable |
+| `a04e` | Galaxy A04e | SM-A042F | 7 (Android 15) | Stable |
 
 ## What this is
 
